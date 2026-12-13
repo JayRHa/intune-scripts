@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Intune Assignment Explorer · Jannik Reinhard</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#10243e;font:16px/1.5 system-ui,sans-serif}
+header{background:#10243e;color:white;padding:28px 0 58px}main,header div{width:min(1040px,92%);margin:auto}
+header a{color:#8debd9}a{color:#1257ae}h1{font-size:clamp(34px,6vw,63px);letter-spacing:-.05em;line-height:1.04;margin:32px 0 14px}
+section{padding:24px;border:1px solid #d5deeb;background:white;border-radius:16px;margin:18px 0}
+section:first-child{margin-top:-36px}h2{font-size:22px;margin:0 0 10px;letter-spacing:-.03em}
+input,button,select{font:inherit;border:1px solid #c6d3e2;border-radius:9px;padding:10px;background:white;color:inherit;max-width:100%}
+button{color:white;background:#1556bb;cursor:pointer}button:disabled{background:#54647a}
+.filters{display:flex;flex-wrap:wrap;gap:12px}#query{flex:1;min-width:170px}
+table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px 6px;border-bottom:1px solid #d5deeb;overflow-wrap:anywhere}
+th,summary{color:#37526f}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6fb;padding:14px;border-radius:8px}
+td:last-child{font-weight:bold;color:#086558}td.out:last-child{color:#ad381b}
+small{font-size:14px}label{display:block;margin:10px 0}footer{padding-bottom:32px}
+@media(max-width:600px){section{padding:14px}table{font-size:13px}th,td{padding:10px 3px}}
+</style>
+<header><div><strong>Jannik Reinhard</strong> &nbsp; / &nbsp; <a href="https://github.com/JayRHa/intune-scripts">Intune scripts ↗</a>
+<h1>Intune Assignment Explorer</h1>
+<p>Same app, different platform. See which groups are included and compare two assignment lists.</p></div></header>
+<main>
+<section>
+<div class="filters">
+<input id="query" type="search" placeholder="Find an app or group" aria-label="App or group">
+<select id="platform" aria-label="Platform"><option value="">All platforms</option></select>
+<select id="mode" aria-label="Target"><option value="">All targets</option><option>Include</option><option>Exclude</option></select>
+<button id="reset">Reset demo</button></div>
+<p id="count" aria-live="polite"></p>
+<table><thead><tr><th>App</th><th>Platform</th><th>Group</th><th>Target</th></tr></thead><tbody id="results"></tbody></table>
+<p><small>These are direct group references. Actual access can depend on membership, device filters and policy precedence.</small></p>
+</section>
+<section>
+<h2>Review a change</h2>
+<p>Start with the sample below or open two local JSON files. No login, network requests or browser storage. The comparison uses all rows, including those hidden by filters.</p>
+<details><summary>JSON format and example</summary><pre id="format"></pre>
+Use one row per direct reference. Each combination of app, platform, group and target must be unique. Changing a target removes the old row and adds a new one. Use the same names in both snapshots.</details>
+<label>Before <input type="file" id="before" accept=".json"></label>
+<label>After <input type="file" id="after" accept=".json"></label>
+<p id="error" role="alert"></p>
+<pre id="report"></pre><button id="copy">Copy Markdown</button>
+</section>
+<footer><a href="https://github.com/JayRHa/intune-scripts/tree/main/Get-AllAadGroupAssignments">Run the read-only PowerShell report ↗</a> · <a href="https://jayrha.github.io/intune-remediation-scripts/">Remediation catalog</a></footer>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+const fields=['app','platform','group','target'];
+const oldRows=[
+ {app:'Teams',platform:'Windows',group:'All staff',target:'Include'},
+ {app:'Teams',platform:'iOS',group:'Pilot',target:'Include'},
+ {app:'Teams',platform:'Android',group:'Contractors',target:'Exclude'},
+ {app:'Company Portal',platform:'macOS',group:'Design',target:'Include'}
+];
+const newRows=[oldRows[0],{...oldRows[1],group:'All staff'},oldRows[2],oldRows[3],
+ {app:'Teams',platform:'Windows',group:'Kiosks',target:'Exclude'}];
+let current, generation=0;
+byId('format').textContent=JSON.stringify(oldRows.slice(0,1),null,2);
+const key=row=>JSON.stringify(fields.map(f=>row[f]));
+function render(){
+ const text=byId('query').value.toLowerCase().trim(), platform=byId('platform').value, mode=byId('mode').value;
+ const rows=current.filter(r=>(!platform||platform===r.platform)&&(!mode||mode===r.target)&&
+   (r.app+' '+r.group).toLowerCase().includes(text));
+ byId('count').textContent=(byId('after').files.length?'Local file':'Sample data')+' · '+rows.length+' of '+current.length+' assignments after the change';
+ const body=byId('results');body.replaceChildren();
+ for(const r of rows){
+   const tr=body.insertRow();
+   for(const f of fields){
+     const td=tr.insertCell();td.textContent=r[f];if(f==='target'&&r[f]==='Exclude')td.className='out';
+   }
+ }
+}
+async function read(id,demo){
+ const file=byId(id).files[0];
+ if(!file)return demo;
+ if(file.size>2000000)throw Error('Use files smaller than 2 MB.');
+ const data=JSON.parse(await file.text());
+ if(!Array.isArray(data)||data.length>5000||data.some(r=>!r||fields.some(f=>typeof r[f]!=='string'||!r[f].trim()||r[f].length>200||/[\r\n]/.test(r[f]))||!['Include','Exclude'].includes(r.target)))
+   throw Error('Expected up to 5,000 rows matching the example.');
+ if(new Set(data.map(key)).size!==data.length)throw Error('Remove duplicate rows and try again.');
+ return data;
+}
+function diff(rows,other,label){
+ const known=new Set(other.map(key));
+ return rows.filter(r=>!known.has(key(r))).map(r=>'- '+label+' · '+fields.map(f=>r[f].replace(/[^\p{L}\p{N} ]/gu,c=>'\\'+c)).join(' / '));
+}
+async function update(){
+ const call=++generation;
+ byId('copy').disabled=true;byId('copy').textContent='Copy Markdown';
+ try{
+ const [before,after]=await Promise.all([read('before',oldRows),read('after',newRows)]);
+ if(call!==generation)return;
+ current=after;
+ const changes=[...diff(before,after,'Removed'),...diff(after,before,'Added')];
+ byId('report').textContent=['## Assignment review',...changes.length?changes:['No changes.'],'','Check the affected groups and exclusions before deployment.'].join('\n');
+ byId('error').textContent='';
+ byId('platform').replaceChildren(new Option('All platforms',''),...[...new Set(after.map(r=>r.platform))].sort().map(p=>new Option(p,p)));
+ byId('copy').disabled=false;
+ }catch(error){
+ if(call!==generation)return;
+ current=[];byId('report').textContent='';byId('error').textContent=error instanceof SyntaxError?'Invalid JSON. Check the example.':error.message;
+ }
+ render();
+}
+for(const id of ['query','platform','mode'])byId(id).oninput=render;
+for(const id of ['before','after'])byId(id).onchange=update;
+byId('reset').onclick=()=>{for(const id of ['before','after','query','mode'])byId(id).value='';update()};
+byId('copy').onclick=async()=>{try{await navigator.clipboard.writeText(byId('report').textContent);byId('copy').textContent='Copied'}catch{byId('copy').textContent='Select the text above to copy'}};
+update();
+</script>
+</html>

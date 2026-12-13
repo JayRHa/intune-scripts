@@ -30,3 +30,28 @@ function Get-GraphCallCustom {
 }
 Assert (Get-GroupAssignments -groupId 'group' -uri deviceManagement -type configurationPolicies -uriAssignment assignments) 'Modern policy assignment not found'
 Write-Host 'PASS: list/assignment pagination, escaped filters, ambiguity, request errors and modern assignment matching'
+
+function Get-GraphCallCustom {
+    param($endpoint, $value=$true)
+    if ($endpoint -eq 'identity/conditionalAccess/policies') {
+        return @{displayName='Pilot';state='enabled';conditions=@{users=@{includeGroups=@('a');excludeGroups=@('b')}}}
+    }
+    if ($endpoint -eq 'deviceAppManagement/mobileApps') {
+        return @(
+            @{displayName='Teams';id='1';'@odata.type'='#microsoft.graph.win32LobApp'}
+            @{displayName='Teams';id='2';'@odata.type'='#microsoft.graph.iosStoreApp'}
+        )
+    }
+    $script:requests.Add($endpoint)
+    return @{value=@(@{target=@{groupId='group';'@odata.type'='#microsoft.graph.groupAssignmentTarget'}})}
+}
+$AppPlatform = 'iOS'
+$script:requests.Clear()
+Assert (Get-GroupAssignments -groupId group -uri deviceAppManagement -type mobileApps -uriAssignment assignments) 'Expected iOS app'
+Assert ($script:requests.Count -eq 1 -and $script:requests[0] -eq 'deviceAppManagement/mobileApps/2/assignments') 'Platform filter'
+Assert ((Get-AppPlatform '#microsoft.graph.macOSLobApp') -eq 'macOS') 'Wrong macOS label'
+Assert ((Get-AppPlatform 'unknown') -eq 'Other') 'Unknown app classification'
+Assert ((Get-ConditionalAccessGroup a) -eq '+ Pilot [enabled]') 'Direct inclusion'
+Assert ((Get-ConditionalAccessGroup b) -eq '- Pilot [enabled]') 'Direct exclusion'
+Assert (@(Get-ConditionalAccessGroup c).Count -eq 0) 'Unrelated group'
+Write-Host 'PASS: app platform labels, filtered requests and Conditional Access references'

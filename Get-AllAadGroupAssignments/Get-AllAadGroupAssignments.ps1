@@ -38,7 +38,31 @@
              v2.2 - Add Graph scope
              v2.3 - Fixed scope to Read, removed Select-MgProfile
 #>
-Param()
+Param(
+    [ValidateSet('All', 'Windows', 'macOS', 'iOS', 'Android', 'Web', 'Other')]
+    [string]$AppPlatform = 'All',
+    [switch]$IncludeConditionalAccess
+)
+
+function Get-AppPlatform([string]$GraphType) {
+    $kind = $GraphType -replace '^#?microsoft\.graph\.', ''
+    switch -Regex ($kind) {
+        '^(macOS|officeSuiteAppMac|managedMacOS)' { return 'macOS' }
+        '^(ios|managedIOS)' { return 'iOS' }
+        '^(android|managedAndroid)' { return 'Android' }
+        '^(windows|win32|winGet|microsoftStore|officeSuiteApp|microsoftEdgeApp|winOffice)' { return 'Windows' }
+        '^webApp$' { return 'Web' }
+        default { return 'Other' }
+    }
+}
+
+function Get-ConditionalAccessGroup([string]$GroupId) {
+    foreach ($policy in (Get-GraphCallCustom -endpoint 'identity/conditionalAccess/policies')) {
+        $targets = $policy.conditions.users
+        if ($targets.includeGroups -contains $GroupId) { "+ $($policy.displayName) [$($policy.state)]" }
+        if ($targets.excludeGroups -contains $GroupId) { "- $($policy.displayName) [$($policy.state)]" }
+    }
+}
 
 function Write-Entry{
     param(
@@ -127,6 +151,11 @@ function Get-GroupAssignments{
     foreach ($configuration in $configurations){
         $configurationName = $configuration.displayName
         if (-not $configurationName) { $configurationName = $configuration.name }
+        if ($type -eq 'mobileApps') {
+            $platform = Get-AppPlatform $configuration.'@odata.type'
+            if ($AppPlatform -and $AppPlatform -ne 'All' -and $platform -ne $AppPlatform) { continue }
+            $configurationName = "[$platform] $configurationName"
+        }
         $assignmentsInfo = (Get-GraphCallCustom -endpoint ("$uri/$type/" + $configuration.id + "/$uriAssignment") -value $false)
 
         if($uriAssignment -eq "groupAssignments"){$assignments = $assignmentsInfo.value}
@@ -184,13 +213,15 @@ Import-Module microsoft.graph.authentication
 
 #Auth
 # Read-only scopes for the resource families queried below. No directory-wide write access.
-$graph = Connect-MgGraph -Scopes @(
+$scopes = @(
     'DeviceManagementConfiguration.Read.All',
     'DeviceManagementApps.Read.All',
     'DeviceManagementServiceConfig.Read.All',
     'DeviceManagementScripts.Read.All',
     'Group.Read.All'
-) -ErrorAction Stop
+)
+if ($IncludeConditionalAccess) { $scopes += 'Policy.Read.All' }
+$graph = Connect-MgGraph -Scopes $scopes -ErrorAction Stop
 $group = $null
 
 # Get an check aad group
@@ -249,3 +280,11 @@ Get-Topic -topicHeadline "Android app protection" -groupId $group.id -uri "devic
 # Update rings already appear in deviceConfigurations; dedicated update profiles follow.
 Get-Topic -topicHeadline "Windows feature updates" -groupId $group.id -uri "deviceManagement" -type "windowsFeatureUpdateProfiles" -uriAssignment "assignments"
 Get-Topic -topicHeadline "Windows quality updates" -groupId $group.id -uri "deviceManagement" -type "windowsQualityUpdateProfiles" -uriAssignment "assignments"
+
+Get-Topic -topicHeadline "Managed-app configuration" -groupId $group.id -uri "deviceAppManagement" -type "targetedManagedAppConfigurations" -uriAssignment "assignments"
+if ($IncludeConditionalAccess) {
+    Write-Host 'Conditional Access (direct group references)' -ForegroundColor Yellow
+    $matchesFound = @(Get-ConditionalAccessGroup -GroupId $group.id)
+    if (-not $matchesFound.Count) { Write-Host 'No direct group references' }
+    $matchesFound | ForEach-Object { Write-Host $_ }
+}

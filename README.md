@@ -52,7 +52,15 @@ cd intune-scripts
 # Example: Get all assignments for a specific AAD group
 .\Get-AllAadGroupAssignments\Get-AllAadGroupAssignments.ps1
 
-# Example: Deploy default Intune filters
+```
+
+[Explore sample assignments locally](https://jayrha.github.io/intune-scripts/) · [Choose an app platform and review the Graph scopes](Get-AllAadGroupAssignments/)
+
+### Create filters in a pilot tenant
+
+The next command changes Intune. Check the target tenant, existing filters and required permissions first.
+
+```powershell
 .\Deploy-DefaultFilter\Deploy-DefaultFilter.ps1
 ```
 
@@ -159,10 +167,6 @@ All detection and remediation scripts follow this convention:
 4. Include a comment-based help header with `.SYNOPSIS`, `.DESCRIPTION`, and `.NOTES`
 5. Add proper error handling (`try/catch`) and exit codes
 6. Submit a Pull Request
-
-## Author
-
-**Jannik Reinhard** -- [Blog](https://jannikreinhard.com) | [X](https://x.com/jannik_reinhard) | [GitHub](https://github.com/JayRHa)
 
 ## License
 
