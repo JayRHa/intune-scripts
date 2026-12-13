@@ -41,6 +41,8 @@ This repository contains **40+ ready-to-use scripts** for Intune administrators 
 
 ## Quickstart
 
+[Who gets Teams after the change? Watch the 20-second walkthrough](https://raw.githubusercontent.com/JayRHa/intune-scripts/main/assets/assignments.mp4)
+
 ```powershell
 # Clone the repository
 git clone https://github.com/JayRHa/intune-scripts.git

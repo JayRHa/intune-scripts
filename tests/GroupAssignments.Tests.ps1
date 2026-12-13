@@ -55,3 +55,8 @@ Assert ((Get-ConditionalAccessGroup a) -eq '+ Pilot [enabled]') 'Direct inclusio
 Assert ((Get-ConditionalAccessGroup b) -eq '- Pilot [enabled]') 'Direct exclusion'
 Assert (@(Get-ConditionalAccessGroup c).Count -eq 0) 'Unrelated group'
 Write-Host 'PASS: app platform labels, filtered requests and Conditional Access references'
+
+$AppPlatform = 'All'
+$script:requests.Clear()
+Assert (Get-GroupAssignments -groupId group -uri deviceAppManagement -type mobileApps -uriAssignment assignments) 'Expected both apps'
+Assert ($script:requests.Count -eq 2) 'Same-name apps on different platforms must both be listed'

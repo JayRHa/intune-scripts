@@ -1,6 +1,6 @@
 
 <#PSScriptInfo
-.VERSION 2.4
+.VERSION 2.5
 .GUID a74f64cf-dbd4-45fe-a8f4-c43e23394d45
 .AUTHOR Jannik Reinhard
 .COMPANYNAME
@@ -31,12 +31,13 @@
     Assignments of a specific AAD Group
 .NOTES
     Author : Jannik Reinhard (jannikreinhard.com)
-    Version: 2.4
+    Version: 2.5
     Release: v1.0 - Init
              v2.0 - Rewrite
              v2.1 - Generalization
              v2.2 - Add Graph scope
              v2.3 - Fixed scope to Read, removed Select-MgProfile
+             v2.5 - Label and filter apps by platform, include managed-app configuration and optional direct Conditional Access targets
 #>
 Param(
     [ValidateSet('All', 'Windows', 'macOS', 'iOS', 'Android', 'Web', 'Other')]
